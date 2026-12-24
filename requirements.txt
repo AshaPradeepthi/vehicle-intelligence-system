@@ -1,0 +1,28 @@
+
+# Computer vision and deep learning
+ultralytics
+opencv-python
+numpy
+pandas
+matplotlib
+pillow
+lap>=0.5.12
+
+# Application and API
+streamlit
+fastapi
+uvicorn
+sqlalchemy
+
+# OpenAI and LLM integration
+openai
+langchain
+langchain-openai
+
+# Configuration and validation
+python-dotenv
+pydantic
+
+# Testing
+pytest
+

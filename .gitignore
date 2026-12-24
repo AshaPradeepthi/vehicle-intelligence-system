@@ -1,0 +1,50 @@
+
+# Python-generated files
+__pycache__/
+*.py[cod]
+build/
+dist/
+wheels/
+*.egg-info/
+
+# Virtual environments
+.venv/
+venv/
+
+# Environment variables and secrets
+.env
+.env.*
+!.env.example
+
+# Kaggle credentials
+kaggle.json
+
+# Dataset files - do not upload large datasets
+data/raw/*
+data/processed/*
+data/annotations/*
+
+# Model weights
+*.pt
+*.onnx
+
+# Database files
+*.db
+*.sqlite
+*.sqlite3
+
+# Generated outputs
+outputs/videos/*
+outputs/reports/*
+outputs/visualizations/*
+
+# IDE and OS files
+.idea/
+.vscode/
+.DS_Store
+Thumbs.db
+
+# Test and coverage cache
+.pytest_cache/
+.coverage
+htmlcov/
