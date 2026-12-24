@@ -1,212 +1,404 @@
 # Pre-Implementation Research and Technical References
 
-## 1. Project Overview
+## Project: AI-Powered Vehicle Detection, Tracking and Conversational Traffic Analytics System
 
-**Project Title:** AI-Powered Vehicle Detection, Tracking and Conversational Traffic Analytics System
+This document records the technical resources consulted during the research, design and implementation of the vehicle intelligence system.
 
-The objective of this project is to develop an intelligent traffic monitoring system that detects and tracks vehicles in video footage, analyses traffic movement, identifies parking and entry/exit events, stores analytics in a database, and provides natural-language access to traffic information through an AI chatbot.
+The research focused on understanding the UA-DETRAC dataset, selecting an object detection model, evaluating multi-object tracking approaches, designing traffic event logic, storing results in a database and integrating an LLM-powered conversational interface.
 
-## 2. Dataset Research
+The references below include technologies selected for implementation as well as alternative approaches considered during development.
 
-### UA-DETRAC Dataset
+---
 
-**Dataset:** UA-DETRAC (DEtection and TRACking of vehicles)
+## 1. UA-DETRAC Vehicle Detection and Tracking Dataset
 
-**Dataset URL:** https://www.kaggle.com/datasets/bratjay/ua-detrac-orig
+**Title:** UA-DETRAC: A New Benchmark and Protocol for Multi-Object Detection and Tracking
 
-UA-DETRAC is a benchmark dataset designed for vehicle detection and tracking research. It contains traffic videos captured from real-world road scenes under different weather, illumination and traffic conditions.
+**Source:**
+- Research paper: https://arxiv.org/abs/1511.04136
+- Dataset project: https://sites.google.com/view/daweidu/projects/ua-detrac
+- Kaggle dataset: https://www.kaggle.com/datasets/bratjay/ua-detrac-orig
 
-The dataset provides vehicle annotations, including bounding-box coordinates, object identifiers and vehicle categories.
+**Purpose:**
 
-**Categories observed in the training annotations:**
-- Car
-- Bus
-- Van
-- Others
+To understand the dataset specified in the assignment, its structure, vehicle annotations, tracking information and suitability for evaluating vehicle detection and tracking systems.
 
-**Dataset usage in this project:**
-- Inspecting ground-truth vehicle annotations.
-- Visualizing annotated bounding boxes.
-- Evaluating vehicle detection predictions.
-- Providing traffic video frames for detection and tracking.
+**Key Learnings:**
 
-The dataset is not included in the GitHub repository because of its size. Users should download it separately using the provided dataset reference.
+UA-DETRAC is a traffic surveillance dataset containing real-world video sequences with frame-level vehicle annotations. The research paper explains why evaluating detection and tracking together is important: detection errors can affect tracking performance, and tracking errors can affect the reliability of vehicle-level analytics.
 
-## 3. Vehicle Detection Research
+The dataset provides bounding-box annotations, vehicle categories and additional attributes describing challenging traffic conditions. During dataset exploration, the XML annotation files were found to contain sequence information, frame numbers, target IDs and bounding-box coordinates. The training annotations also contain vehicle categories such as car, van, bus and others.
 
-### YOLO11
+An important learning was that dataset categories must not automatically be assumed to match the class labels of a pretrained object detection model. The ground-truth categories and model predictions need to be interpreted carefully when evaluating detection performance.
 
-**Technology:** Ultralytics YOLO11
+**Project Relevance:**
 
-**Documentation:** https://docs.ultralytics.com/models/yolo11/
+This resource guided the dataset exploration and preparation process. Python XML parsing was implemented to extract frame numbers, target IDs, vehicle categories and bounding-box coordinates. The annotations were also visualized to verify that the extracted coordinates correctly represented vehicles in the original images.
 
-YOLO (You Only Look Once) is a real-time object detection approach that predicts object locations and classes in a single forward pass through a neural network.
+The dataset's ignored regions were also examined because predictions overlapping these regions can affect evaluation results. This helped establish a preliminary evaluation procedure for the selected video sequence.
 
-The project uses the pretrained YOLO11n model.
+---
 
-**Why YOLO11n?**
+## 2. Ultralytics YOLO11 Documentation
 
-- Lightweight model architecture.
-- Suitable for real-time detection experiments.
-- Provides bounding boxes, class predictions and confidence scores.
-- Can be integrated with OpenCV video processing.
+**Title:** Ultralytics YOLO Models and Prediction Documentation
 
-**Implementation:**
+**Source:**
+- Models: https://docs.ultralytics.com/models/
+- Prediction mode: https://docs.ultralytics.com/modes/predict/
+- Tracking mode: https://docs.ultralytics.com/modes/track/
 
-The detector processes individual video frames and extracts:
-- Vehicle class.
-- Confidence score.
-- Bounding-box coordinates (x1, y1, x2, y2).
+**Purpose:**
 
-The current implementation uses the pretrained COCO vehicle classes car, bus and truck. It does not directly provide a dedicated van class.
+To understand pretrained YOLO models, object detection outputs, confidence thresholds, bounding-box coordinates and video inference.
 
-The pretrained model was not fine-tuned on UA-DETRAC.
+**Key Learnings:**
 
-## 4. Vehicle Tracking Research
+YOLO is a family of object detection models designed to identify objects and predict their bounding boxes and class probabilities. The Ultralytics documentation explains how to load pretrained weights, perform inference on images and videos, retrieve prediction results and configure inference parameters.
 
-### ByteTrack
+The prediction results provide information such as bounding-box coordinates, class IDs and confidence scores. These outputs can be processed programmatically rather than relying only on the annotated images generated by the model.
 
-**Research paper:** ByteTrack: Multi-Object Tracking by Associating Every Detection Box
+The documentation also explains how detection can be combined with tracking functionality. This provides a practical foundation for building a video analytics pipeline in which detections from consecutive frames are passed to a tracking algorithm.
 
-**Paper:** https://arxiv.org/abs/2110.06864
+**Project Relevance:**
 
-**Implementation:** https://github.com/FoundationVision/ByteTrack
+YOLO11n was selected as the pretrained detection model because it provides a lightweight starting point for the project and can be integrated directly with Python.
 
-ByteTrack is a multi-object tracking algorithm that associates detected objects across consecutive video frames to maintain consistent track identities.
+The implementation loads the model using the Ultralytics API and extracts bounding boxes, class IDs, vehicle labels and confidence scores. The confidence threshold and class filtering are configurable in the detection implementation.
 
-It uses both high-confidence and lower-confidence detections during association to improve tracking continuity.
+The current implementation uses pretrained COCO class IDs for car, bus and truck. It does not directly support all UA-DETRAC categories. In particular, a COCO truck prediction must not be treated as an equivalent of the UA-DETRAC Others category, and van classification is not currently implemented.
 
-**Why ByteTrack?**
+This limitation is documented because a model trained or fine-tuned on UA-DETRAC categories would be required for a more complete category-specific solution.
 
-- Maintains vehicle identities across frames.
-- Supports multi-object tracking.
-- Helps reduce missed associations.
-- Integrates with the Ultralytics tracking interface.
+---
 
-**Implementation:**
+## 3. ByteTrack: Multi-Object Tracking
 
-The system uses ByteTrack through Ultralytics with persistent tracking enabled.
+**Title:** ByteTrack: Multi-Object Tracking by Associating Every Detection Box
 
-Each tracked vehicle contains:
-- Track ID.
-- Vehicle category.
-- Confidence score.
-- Bounding-box coordinates.
+**Source:**
+- Research paper: https://arxiv.org/abs/2110.06864
+- ECCV publication: https://www.ecva.net/papers/eccv_2022/papers_ECCV/html/315_ECCV_2022_paper.php
+- GitHub implementation: https://github.com/FoundationVision/ByteTrack
 
-Track IDs are scoped to an individual video-processing session. They are not guaranteed to represent permanently unique physical vehicles.
+**Purpose:**
 
-## 5. Vehicle Counting
+To understand tracking-by-detection and select a suitable multi-object tracking algorithm for maintaining vehicle identities across consecutive video frames.
 
-A virtual counting line is used to identify vehicles crossing a configured horizontal boundary.
+**Key Learnings:**
 
-The system compares the vehicle's previous and current bottom-centre positions to detect a crossing.
+ByteTrack is a multi-object tracking algorithm that associates detected bounding boxes with existing tracklets to maintain object identities across frames. A significant idea in ByteTrack is that low-confidence detections should not always be discarded. Such detections may represent real objects that are temporarily occluded or difficult to detect.
 
-A set of previously counted track IDs prevents the same tracker ID from being counted repeatedly.
+The algorithm uses both high-confidence and lower-confidence detections during the association process. This can help recover object trajectories and reduce fragmented tracking results.
 
-Category-wise crossing counts are maintained for cars, buses and trucks.
+The research also demonstrates that tracking performance depends on the quality of object detections and the association process. A tracker cannot guarantee correct identities when detections are missing, heavily overlapping or inconsistent.
 
-## 6. Parking Detection
+**Project Relevance:**
 
-Parking detection uses a configurable Region of Interest (ROI).
+ByteTrack was selected for the vehicle tracking module through the Ultralytics tracking interface.
 
-A vehicle is considered parked when:
-- Its reference point remains inside the configured ROI.
-- Its movement stays below a defined movement threshold.
-- It remains stationary for the configured duration.
+The implementation uses persistent tracking across consecutive frames and retrieves tracking IDs, bounding-box coordinates, class IDs and confidence scores. These IDs are subsequently used by the counting, parking and entry/exit modules.
 
-The system maintains separate values for currently parked vehicles and vehicles that have been parked at least once.
+The tracking IDs are scoped to a video processing session. They are not treated as permanent real-world vehicle identities.
 
-The current implementation uses frame-to-frame position changes and a stationary-duration threshold. More advanced motion filtering and recovery from temporary tracking loss can improve robustness.
+---
 
-## 7. Entry and Exit Detection
+## 4. DeepSORT: Alternative Multi-Object Tracking Approach
 
-Entry and exit detection uses a virtual horizontal boundary.
+**Title:** Simple Online and Realtime Tracking with a Deep Association Metric (DeepSORT)
 
-The system analyses vehicle movement across the boundary:
-- Top-to-bottom crossing is classified as entry.
-- Bottom-to-top crossing is classified as exit.
+**Source:**
+- Research paper: https://arxiv.org/abs/1703.07402
+- GitHub implementation: https://github.com/nwojke/deep_sort
 
-The direction is configurable according to camera orientation and the monitored region.
+**Purpose:**
 
-The current implementation records one entry and one exit at most per tracker ID.
+To study an alternative tracking algorithm and understand how appearance information can help associate vehicles across video frames.
 
-## 8. Database Research
+**Key Learnings:**
 
-### SQLite
+DeepSORT extends the SORT tracking approach by incorporating an appearance-based association metric. It uses motion information and visual appearance features to associate detections with existing tracks.
 
-**Documentation:** https://www.sqlite.org/docs.html
+Motion estimation helps predict where an object is expected to appear in the next frame, while appearance features can help distinguish objects with similar positions or motion patterns.
 
-SQLite is a lightweight relational database that stores structured information locally without requiring a separate database server.
+This approach is useful in scenarios where multiple objects overlap or cross paths. However, appearance feature extraction introduces additional computational requirements and implementation complexity.
 
-**Why SQLite?**
+**Project Relevance:**
 
-- Simple local deployment.
-- Supports SQL queries.
-- Suitable for structured traffic records.
-- Supports persistent storage and indexing.
+DeepSORT was considered as an alternative to ByteTrack. ByteTrack was selected for the current implementation because it integrates with the existing YOLO detection pipeline and provides a simpler implementation path for the assignment.
 
-**Database tables:**
-1. `video_sessions` – video processing session information.
-2. `detections` – frame-level tracked vehicle observations.
-3. `vehicle_events` – entry, exit, line-crossing and parking events.
-4. `traffic_summaries` – final analytics summaries.
+DeepSORT remains a possible future alternative if the system requires stronger appearance-based association in crowded scenes. A proper comparison would require evaluating both trackers on the same sequences and measuring tracking metrics such as IDF1, MOTA and identity switches.
 
-The chatbot retrieves analytics from the stored database rather than processing the original video again.
+---
 
-## 9. Conversational AI Research
+## 5. OpenCV Documentation
 
-### OpenAI API and Function Calling
+**Title:** OpenCV: Open Source Computer Vision Library
 
-**Documentation:** https://platform.openai.com/docs/guides/function-calling
+**Source:**
+- Official documentation: https://docs.opencv.org/
+- Video I/O documentation: https://docs.opencv.org/4.x/d8/dfe/classcv_1_1VideoCapture.html
 
-The project uses OpenAI's `gpt-4o-mini` model with function calling.
+**Purpose:**
 
-Function calling allows the language model to select predefined application functions to retrieve relevant information.
+To understand video reading, frame extraction, image processing and visualization using OpenCV.
 
-**Implemented database tools:**
-- Retrieve traffic summary.
-- Retrieve event counts.
-- Retrieve vehicle category counts.
-- Retrieve total detection records.
-- Retrieve currently parked vehicle count.
-- Retrieve vehicles currently inside the monitored region.
+**Key Learnings:**
 
-The application executes only predefined database functions. The model does not generate arbitrary SQL queries or independently invent traffic statistics.
+OpenCV provides tools for reading image and video data, processing frames, drawing bounding boxes and displaying visual results.
 
-This approach separates natural-language interpretation from database-backed analytics retrieval.
+The VideoCapture interface provides functionality to open video files or camera streams and retrieve frames sequentially. This makes it possible to process a video as a series of images rather than loading the entire video into memory.
 
-## 10. Development and Testing Technologies
+OpenCV also provides drawing and image manipulation operations that are useful for presenting object detection and tracking results. Frame dimensions and video properties such as frame rate are important when configuring spatial regions and duration-based event detection.
 
-| Technology | Purpose |
-|---|---|
-| Python | Application development |
-| OpenCV | Video and image processing |
-| Ultralytics YOLO11 | Vehicle detection |
-| ByteTrack | Multi-object tracking |
-| NumPy | Numerical operations |
-| Pandas | Data analysis and dashboard tables |
-| SQLite | Persistent traffic data storage |
-| OpenAI API | Natural-language chatbot |
-| Streamlit | Interactive dashboard |
-| Pytest | Automated testing |
-| uv | Python environment and dependency management |
-| Git and GitHub | Version control and submission |
+**Project Relevance:**
 
-## 11. References
+OpenCV is used in the project to read video frames, process the surveillance sequence and visualize detection and tracking outputs.
 
-1. UA-DETRAC Dataset – https://www.kaggle.com/datasets/bratjay/ua-detrac-orig
-2. Ultralytics YOLO11 Documentation – https://docs.ultralytics.com/models/yolo11/
-3. ByteTrack Research Paper – https://arxiv.org/abs/2110.06864
-4. ByteTrack GitHub Repository – https://github.com/FoundationVision/ByteTrack
-5. SQLite Documentation – https://www.sqlite.org/docs.html
-6. OpenAI Function Calling Documentation – https://platform.openai.com/docs/guides/function-calling
-7. OpenCV Documentation – https://docs.opencv.org/
-8. Streamlit Documentation – https://docs.streamlit.io/
+The video processing pipeline reads frames sequentially and passes them to the YOLO and ByteTrack components. Bounding boxes, tracking IDs and region boundaries are displayed on the processed frames.
 
-## 12. Research Conclusion
+Frame rate information is also relevant to the parking detection logic because stationary duration is calculated from the number of frames observed over time.
 
-The selected technologies provide an integrated approach to traffic monitoring.
+---
 
-YOLO11 performs vehicle detection, ByteTrack maintains vehicle identities, custom analytics modules identify traffic events, SQLite stores the results, and OpenAI function calling enables natural-language interaction with the stored information.
+## 6. Python SQLite Database Documentation
 
-The architecture separates computer vision, analytics, database management and conversational AI into independent modules, improving maintainability and allowing future enhancements.
+**Title:** Python sqlite3 — DB-API 2.0 Interface for SQLite Databases
+
+**Source:**
+https://docs.python.org/3/library/sqlite3.html
+
+**Purpose:**
+
+To understand relational database operations, SQL execution, parameterized queries, transactions and Python integration.
+
+**Key Learnings:**
+
+SQLite is a lightweight relational database that stores information in a local database file and does not require a separate database server process. Python provides the sqlite3 module for creating database connections, executing SQL statements and retrieving query results.
+
+Relational database design allows information to be organized into tables with relationships between records. Primary keys and foreign keys help maintain data relationships, while parameterized SQL queries help prevent unsafe query construction.
+
+Transactions are important when multiple related database operations need to be committed consistently. SQLite is particularly suitable for local applications and prototypes where a separate database server would introduce unnecessary infrastructure.
+
+**Project Relevance:**
+
+SQLite was selected as the database for this assignment because the system is a local video analytics application and does not require a separate database server.
+
+The implementation stores information in the following main tables:
+
+- video_sessions
+- detections
+- vehicle_events
+- traffic_summaries
+
+A video session identifies a processed sequence. Detection records store frame-level vehicle observations, including tracking IDs, categories, confidence scores and bounding-box coordinates. Vehicle events store line crossings, parking events and entry/exit events. Traffic summaries store the final analytics output.
+
+Parameterized SQL queries are used to retrieve previously processed information for the chatbot and dashboard without processing the original video again.
+
+---
+
+## 7. OpenAI Function Calling Documentation
+
+**Title:** OpenAI API — Function Calling
+
+**Source:**
+https://developers.openai.com/api/docs/guides/function-calling
+
+**Purpose:**
+
+To understand how an LLM can interact with external application functions and retrieve information from a database without generating factual statistics independently.
+
+**Key Learnings:**
+
+Function calling allows an application to expose predefined functions to an LLM. The model can identify when a function is required, select the appropriate function and provide arguments according to its schema.
+
+The application remains responsible for executing the function. The function result is then returned to the model so it can generate a natural-language response.
+
+This separation is important because the LLM does not directly access the database or independently determine factual counts. The application controls which functions are available and how their results are obtained.
+
+Function schemas should clearly describe the function's purpose, expected parameters and valid input values. Application-side validation and controlled function execution are important for reliability.
+
+**Project Relevance:**
+
+Direct OpenAI function calling was selected for the conversational traffic analytics chatbot instead of introducing an additional orchestration framework.
+
+The chatbot exposes predefined tools for retrieving traffic summaries, vehicle category counts, event counts, total detection records, currently parked vehicles and vehicles currently inside the monitored region.
+
+The application executes these functions through the database query layer. The returned database results are passed back to the LLM, which converts them into understandable responses.
+
+This design ensures that traffic statistics are retrieved from actual database records rather than invented by the language model.
+
+---
+
+## 8. LangChain Documentation — Alternative LLM Integration Approach
+
+**Title:** LangChain Documentation
+
+**Source:**
+https://docs.langchain.com/
+
+**Purpose:**
+
+To understand an alternative framework for building LLM applications, tool-calling workflows and integrations with external services.
+
+**Key Learnings:**
+
+LangChain provides abstractions for connecting language models with tools, prompts, retrievers and external data sources. It can help organize applications that involve multiple model interactions and tool executions.
+
+Tool integration allows an LLM to request operations from application-defined functions. More complex workflows can use additional orchestration components to manage state and coordinate multiple steps.
+
+However, a framework introduces additional abstractions and dependencies. For an application with a small number of well-defined database functions, direct API integration can provide a simpler and more transparent implementation.
+
+**Project Relevance:**
+
+LangChain was considered as an option for the chatbot integration. Direct OpenAI function calling was selected because the current application needs a limited set of database retrieval tools and does not require complex agent orchestration.
+
+This decision keeps the chatbot architecture relatively simple and makes the database retrieval process easier to inspect and explain.
+
+LangChain or LangGraph could be considered in future versions if the system grows to include multiple specialized agents, more complex workflows or additional external tools.
+
+---
+
+## 9. Streamlit Documentation
+
+**Title:** Streamlit Documentation
+
+**Source:**
+https://docs.streamlit.io/
+
+**Purpose:**
+
+To understand how to build an interactive web interface for presenting analytics, visualizations, tables and chatbot interactions.
+
+**Key Learnings:**
+
+Streamlit is a Python framework for developing interactive data applications. It provides components for displaying metrics, charts, tables, input controls and conversational interfaces without requiring a separate frontend framework.
+
+A Streamlit application can execute Python code and display the resulting data through a browser-based interface. It is useful for building dashboards that allow users to inspect analytics and interact with application functionality.
+
+Its data visualization and layout components make it possible to present multiple analytics outputs in a single interface.
+
+**Project Relevance:**
+
+Streamlit was selected to build the vehicle intelligence dashboard.
+
+The dashboard retrieves previously stored session information and displays unique tracker IDs, line crossings, vehicle category counts, parking information, entry/exit statistics and event records.
+
+It also integrates the traffic chatbot, allowing users to ask natural-language questions about the selected video session without reprocessing the original video.
+
+---
+
+## 10. Pytest Documentation
+
+**Title:** Pytest Documentation
+
+**Source:**
+https://docs.pytest.org/en/stable/
+
+**Purpose:**
+
+To understand automated testing, test functions, fixtures, assertions and isolated testing of application components.
+
+**Key Learnings:**
+
+Pytest is a Python testing framework that allows developers to write test functions and verify application behaviour through assertions. Fixtures help prepare reusable test data and resources, while temporary directories can be used to isolate tests that interact with files or databases.
+
+Unit tests are particularly useful for validating business logic independently of the complete application. For example, counting logic can be tested using simulated vehicle positions without requiring a complete video processing pipeline.
+
+Automated tests help identify regressions when application code is modified and provide repeatable evidence that important behaviours work as expected.
+
+**Project Relevance:**
+
+Pytest was used to test the traffic logic and database operations.
+
+The current test suite contains tests for virtual line crossing, duplicate counting prevention, independent vehicle counting, parking classification, entry/exit detection and database record creation and retrieval.
+
+The tests use controlled vehicle data to verify expected outcomes without requiring the complete detection and tracking pipeline to run for every test.
+
+Additional automated tests for tracking consistency and chatbot tool execution are identified as future improvements.
+
+---
+
+## 11. Kaggle Dataset Distribution and Preparation
+
+**Title:** UA-DETRAC Original Dataset — Kaggle
+
+**Source:**
+https://www.kaggle.com/datasets/bratjay/ua-detrac-orig
+
+**Purpose:**
+
+To obtain the dataset specified by the company and understand its downloadable directory structure for local development.
+
+**Key Learnings:**
+
+The Kaggle distribution provides the UA-DETRAC dataset files required for local experimentation. The dataset includes image sequences, XML annotation files and supporting tracking-related resources.
+
+The dataset must be prepared locally before it can be used by the application. It is important to verify that image sequences and annotation files correspond to the same sequence identifiers and that frame numbers are interpreted correctly.
+
+The original dataset is large and should not be committed to a source-code repository. Instead, reproducible download instructions and preparation information should be documented so that another developer can obtain the same data.
+
+**Project Relevance:**
+
+The Kaggle dataset was downloaded and extracted into the project's `data/raw/UA-DETRAC/` directory.
+
+A Python dataset loader was implemented to parse the XML annotation files and locate the corresponding image frames. The annotation visualization module was used to draw ground-truth bounding boxes and verify the extracted annotations.
+
+The dataset itself is excluded from GitHub through `.gitignore`. The `data/README.md` file provides the dataset source and preparation instructions.
+
+---
+
+## 12. Technical Decisions and Approach Comparison
+
+The research above helped guide the following implementation decisions.
+
+| Component | Approach selected | Alternative considered | Reason for selection |
+|---|---|---|---|
+| Dataset | UA-DETRAC | Other traffic datasets | Explicitly required by the assignment |
+| Detection | YOLO11n pretrained model | Fine-tuned detector | Lightweight starting point and faster integration |
+| Tracking | ByteTrack | DeepSORT | Direct integration with the YOLO pipeline and simpler implementation |
+| Video processing | OpenCV | Other video-processing libraries | Suitable frame-level video processing and visualization |
+| Database | SQLite | PostgreSQL / MySQL | Lightweight local storage without a separate server |
+| LLM integration | OpenAI function calling | LangChain / LangGraph | Small, controlled set of database retrieval functions |
+| Dashboard | Streamlit | Separate frontend and backend | Rapid Python-based analytics interface |
+| Testing | Pytest | Manual testing alone | Repeatable validation of application logic |
+
+### Important implementation considerations
+
+**Detection and dataset category compatibility**
+
+The pretrained YOLO11n model uses COCO class labels, whereas UA-DETRAC uses its own annotation categories. The current implementation filters the pretrained model to car, bus and truck classes. It does not claim complete detection or classification coverage for van and Others.
+
+A future improvement would be to fine-tune a detector using appropriately prepared UA-DETRAC annotations and define a consistent class mapping.
+
+**Tracking identity and duplicate counting**
+
+Tracking IDs are generated by the tracker and are valid within the processed video session. Counting logic uses these IDs to prevent repeated counting of the same tracked identity after a line crossing.
+
+Tracker identity switches and fragmented trajectories can still occur. Therefore, a tracker ID should not automatically be treated as a guaranteed unique physical vehicle.
+
+**Parking classification**
+
+Parking is estimated from vehicle location inside a configured region and the duration for which the vehicle remains stationary. This is a video-based approximation. A stationary vehicle is not necessarily parked, so the region and stationary-duration threshold must be configured and validated for the camera location.
+
+**LLM reliability**
+
+The chatbot uses application-controlled database functions to retrieve traffic statistics. The LLM is responsible for interpreting questions and presenting retrieved results, not independently calculating or inventing traffic counts.
+
+**Evaluation methodology**
+
+Detection evaluation uses ground-truth annotations, bounding-box Intersection over Union (IoU) matching and ignored-region handling. The reported evaluation is a preliminary experiment on sampled frames from one sequence and is not an official UA-DETRAC benchmark result.
+
+Tracking and counting performance should be evaluated separately using suitable ground-truth identities, event definitions and metrics before claiming benchmark-level accuracy.
+
+---
+
+## Conclusion
+
+The research process helped establish the technical foundation for an end-to-end vehicle monitoring system.
+
+The implementation combines object detection, multi-object tracking, event-based traffic logic, relational database storage and LLM-based conversational access to previously processed information.
+
+The selected technologies were chosen based on their suitability for the assignment, integration requirements and implementation complexity. Alternative approaches were also considered, and the current system documents the limitations that remain.
+
+The research and implementation decisions are intended to make the system understandable, reproducible and suitable for further improvement.
