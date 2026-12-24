@@ -37,6 +37,8 @@ data/annotations/*
 outputs/videos/*
 outputs/reports/*
 outputs/visualizations/*
+!outputs/visualizations/ground_truth_MVI_20011_frame_00001.jpg
+!outputs/visualizations/yolo_detection_MVI_20011.jpg
 
 # IDE and OS files
 .idea/

@@ -1,6 +1,9 @@
 
 import pytest
+from types import SimpleNamespace
 
+from src.tracking.vehicle_tracker import VehicleTracker
+from src.chatbot.traffic_chatbot import TrafficChatbot
 from src.counting.vehicle_counter import VehicleCounter
 from src.parking.parking_detector import ParkingDetector
 from src.entry_exit.entry_exit_detector import EntryExitDetector
@@ -249,3 +252,164 @@ def test_two_vehicles_are_counted_independently():
 
     assert len(crossings) == 2
     assert counter.get_summary()["total_count"] == 2
+
+
+# --------------------------------------------------
+# 5. TRACKING CONSISTENCY TESTS
+# --------------------------------------------------
+
+class FakeTensor:
+    """Simulate the tensor methods used by YOLO results."""
+
+    def __init__(self, data):
+        self.data = data
+
+    def cpu(self):
+        return self
+
+    def int(self):
+        return self
+
+    def tolist(self):
+        return self.data
+
+
+def test_tracker_preserves_track_id_across_frames(monkeypatch):
+    # Simulate the same vehicle appearing in two consecutive frames.
+    class FakeModel:
+        names = {2: "car"}
+
+        def __init__(self):
+            self.frame_number = 0
+
+        def track(self, **kwargs):
+            self.frame_number += 1
+
+            boxes = SimpleNamespace(
+                id=FakeTensor([7]),
+                xyxy=FakeTensor([[100, 100, 200, 200]]),
+                cls=FakeTensor([2]),
+                conf=FakeTensor([0.95])
+            )
+
+            return [SimpleNamespace(boxes=boxes)]
+
+    fake_model = FakeModel()
+
+    class FakeDetector:
+        def __init__(self):
+            self.model = fake_model
+            self.vehicle_classes = [2, 5, 7]
+
+    # Replace the real detector so no YOLO weights are loaded.
+    monkeypatch.setattr(
+        "src.tracking.vehicle_tracker.VehicleDetector",
+        FakeDetector
+    )
+
+    tracker = VehicleTracker()
+
+    first_frame = tracker.track_frame(None)
+    second_frame = tracker.track_frame(None)
+
+    assert len(first_frame) == 1
+    assert len(second_frame) == 1
+
+    assert first_frame[0]["track_id"] == 7
+    assert second_frame[0]["track_id"] == 7
+
+    assert first_frame[0]["vehicle_type"] == "car"
+    assert second_frame[0]["vehicle_type"] == "car"
+
+
+# --------------------------------------------------
+# 6. CHATBOT DATABASE TOOL TESTS
+# --------------------------------------------------
+
+class FakeAnalyticsQueries:
+    """Simulate database query results without accessing a real database."""
+
+    def get_summary(self):
+        return {"total_entries": 5, "total_exits": 2}
+
+    def get_event_count(self, event_type):
+        return 5 if event_type == "entry" else 2
+
+    def get_vehicle_category_counts(self):
+        return {"car": 10, "bus": 3}
+
+    def get_total_detections(self):
+        return 250
+
+    def get_currently_parked_count(self):
+        return 2
+
+    def get_vehicles_inside(self):
+        return 3
+
+
+@pytest.fixture
+def chatbot():
+    # Bypass __init__ to avoid requiring an OpenAI API key.
+    bot = TrafficChatbot.__new__(TrafficChatbot)
+    bot.queries = FakeAnalyticsQueries()
+    return bot
+
+
+def test_chatbot_returns_traffic_summary(chatbot):
+    result = chatbot.execute_tool("get_traffic_summary", {})
+
+    assert result == {
+        "total_entries": 5,
+        "total_exits": 2
+    }
+
+
+def test_chatbot_returns_event_count(chatbot):
+    result = chatbot.execute_tool(
+        "get_event_count",
+        {"event_type": "entry"}
+    )
+
+    assert result == {
+        "event_type": "entry",
+        "count": 5
+    }
+
+
+def test_chatbot_returns_vehicle_category_counts(chatbot):
+    result = chatbot.execute_tool(
+        "get_vehicle_category_counts",
+        {}
+    )
+
+    assert result == {"car": 10, "bus": 3}
+
+
+def test_chatbot_returns_total_detections(chatbot):
+    result = chatbot.execute_tool("get_total_detections", {})
+
+    assert result == 250
+
+
+def test_chatbot_returns_currently_parked_count(chatbot):
+    result = chatbot.execute_tool(
+        "get_currently_parked_count",
+        {}
+    )
+
+    assert result == 2
+
+
+def test_chatbot_returns_vehicles_inside(chatbot):
+    result = chatbot.execute_tool("get_vehicles_inside", {})
+
+    assert result == 3
+
+
+def test_chatbot_rejects_unknown_tool(chatbot):
+    result = chatbot.execute_tool("unknown_tool", {})
+
+    assert result == {"error": "Unknown tool requested."}
+
+
