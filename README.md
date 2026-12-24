@@ -195,7 +195,7 @@ vehicle-intelligence-system/
 ### Step 1: Clone the repository
 
 ```bash
-git clone <YOUR_GITHUB_REPOSITORY_URL>
+git clone https://github.com/AshaPradeepthi/vehicle-intelligence-system.git
 cd vehicle-intelligence-system
 ```
 
@@ -464,6 +464,6 @@ The modular architecture supports further improvements in detection accuracy, tr
 
 **Project:** AI-Powered Vehicle Detection, Tracking and Conversational Traffic Analytics System
 
-**Repository:** <YOUR_GITHUB_REPOSITORY_URL></YOUR_GITHUB_REPOSITORY_URL>
+**Repository:** <https://github.com/AshaPradeepthi/vehicle-intelligence-system></https://github.com/AshaPradeepthi/vehicle-intelligence-system>
 
 **Technologies:** Python, YOLO11, ByteTrack, OpenCV, SQLite, OpenAI API and Streamlit.
