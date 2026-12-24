@@ -6,13 +6,31 @@ class VehicleTracker:
 
     def __init__(self, confidence=0.1):
 
-        # Reuse the existing YOLO model.
         self.detector = VehicleDetector()
-
         self.model = self.detector.model
         self.confidence = confidence
-
         self.vehicle_classes = self.detector.vehicle_classes
+
+    def reset_tracker(self):
+        """
+        Reset ByteTrack state between independent sequences.
+        Keep the YOLO model loaded.
+        """
+
+        predictor = getattr(self.model, "predictor", None)
+
+        if predictor is None:
+            return
+
+        trackers = getattr(predictor, "trackers", [])
+
+        for tracker in trackers:
+            tracker.reset()
+
+        # Reset video paths so Ultralytics does not retain
+        # the previous sequence's tracking state.
+        if hasattr(predictor, "vid_path"):
+            predictor.vid_path = [None] * len(trackers)
 
     def track_frame(self, frame):
 
@@ -31,7 +49,6 @@ class VehicleTracker:
 
             boxes = result.boxes
 
-            # Tracker may not assign IDs in every frame.
             if boxes.id is None:
                 continue
 

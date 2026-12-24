@@ -347,6 +347,9 @@ class FakeAnalyticsQueries:
     def get_vehicles_inside(self):
         return 3
 
+    def get_unique_vehicle_count(self):
+        return 148
+
 
 @pytest.fixture
 def chatbot():
@@ -392,6 +395,15 @@ def test_chatbot_returns_total_detections(chatbot):
     assert result == 250
 
 
+def test_chatbot_returns_unique_vehicle_count(chatbot):
+
+    result = chatbot.execute_tool(
+        "get_unique_vehicle_count",
+        {}
+    )
+
+    assert result == 148
+
 def test_chatbot_returns_currently_parked_count(chatbot):
     result = chatbot.execute_tool(
         "get_currently_parked_count",
@@ -411,5 +423,3 @@ def test_chatbot_rejects_unknown_tool(chatbot):
     result = chatbot.execute_tool("unknown_tool", {})
 
     assert result == {"error": "Unknown tool requested."}
-
-

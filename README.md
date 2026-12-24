@@ -1,8 +1,8 @@
-# 🚦 AI-Powered Vehicle Detection, Tracking and Conversational Traffic Analytics System
+# AI-Powered Vehicle Detection, Tracking and Conversational Traffic Analytics System
 
 An intelligent traffic monitoring application that combines computer vision, multi-object tracking, traffic analytics, database management and conversational AI.
 
-The system detects and tracks vehicles from traffic video footage, identifies line crossings, parking and entry/exit events, stores the results in SQLite, and enables users to query traffic information through an AI-powered chatbot.
+The system detects and tracks vehicles from traffic video footage, identifies line crossings, parking and entry/exit events, stores the results in SQLite, and enables users to query traffic information through an AI-powered chatbot and interactive dashboard.
 
 ---
 
@@ -19,50 +19,51 @@ The primary objectives are:
 - Store vehicle observations and events in a relational database.
 - Provide natural-language traffic analytics using an LLM-powered chatbot.
 - Display traffic analytics through an interactive dashboard.
+- Process multiple traffic video sequences through an automated batch analytics pipeline.
 
 ---
 
 ## 2. System Architecture
 
 ```text
-              Traffic Video
-                    |
-                    v
-             OpenCV Frame
-              Extraction
-                    |
-                    v
-             YOLO11n Model
-             Vehicle Detection
-                    |
-                    v
-              ByteTrack
-             Vehicle Tracking
-                    |
-          +---------+---------+
-          |         |         |
-          v         v         v
-       Vehicle   Parking   Entry/Exit
-       Counting  Detection  Detection
-          |         |         |
-          +---------+---------+
-                    |
-                    v
-             Traffic Analytics
-                    |
-                    v
-              SQLite Database
-                    |
-             +------+------+
-             |             |
-             v             v
-        AI Chatbot    Streamlit
-       OpenAI API     Dashboard
-             |             |
-             +------+------+
-                    |
-                    v
-             Traffic Insights
+                  Traffic Video
+                       |
+                       v
+                OpenCV Frame
+                 Extraction
+                       |
+                       v
+                YOLO11n Model
+                Vehicle Detection
+                       |
+                       v
+                  ByteTrack
+                Vehicle Tracking
+                       |
+             +---------+---------+
+             |         |         |
+             v         v         v
+          Vehicle   Parking   Entry/Exit
+          Counting  Detection  Detection
+             |         |         |
+             +---------+---------+
+                       |
+                       v
+               Traffic Analytics
+                       |
+                       v
+                SQLite Database
+                       |
+              +--------+--------+
+              |                 |
+              v                 v
+         AI Chatbot         Streamlit
+        OpenAI API          Dashboard
+              |                 |
+              +--------+--------+
+                       |
+                       v
+                Traffic Insights
 ```
 
 ---
@@ -104,7 +105,11 @@ The dataset includes the following annotation categories:
 
 The project uses the dataset to inspect ground-truth annotations, evaluate vehicle detection and process traffic video sequences.
 
-**Note:** The current pretrained YOLO11n configuration detects COCO classes car, bus and truck. These are not an exact match for the UA-DETRAC categories. The model has not been fine-tuned on UA-DETRAC.
+**Model and dataset compatibility note:**
+
+The current pretrained YOLO11n configuration detects COCO classes car, bus and truck. These categories do not exactly match the UA-DETRAC annotation categories.
+
+The model has not been fine-tuned on UA-DETRAC. Therefore, the current implementation does not provide dedicated van or UA-DETRAC Others classification.
 
 The complete dataset is not included in this repository. Refer to `data/README.md` for dataset preparation instructions.
 
@@ -150,7 +155,8 @@ vehicle-intelligence-system/
 │   │
 │   ├── analytics/
 │   │   ├── traffic_analytics.py
-│   │   └── run_analytics.py
+│   │   ├── run_analytics.py
+│   │   └── run_batch_analytics.py
 │   │
 │   ├── database/
 │   │   ├── db_manager.py
@@ -196,16 +202,19 @@ vehicle-intelligence-system/
 
 ```bash
 git clone https://github.com/AshaPradeepthi/vehicle-intelligence-system.git
+
 cd vehicle-intelligence-system
 ```
 
 ### Step 2: Create the Python environment
 
+Install project dependencies:
+
 ```bash
 uv sync
 ```
 
-If the project dependencies are maintained in `requirements.txt`, install them using:
+Alternatively, if dependencies are maintained in `requirements.txt`:
 
 ```bash
 uv pip install -r requirements.txt
@@ -277,11 +286,45 @@ uv run python -m src.entry_exit.run_entry_exit
 uv run python -m src.analytics.run_analytics
 ```
 
-### AI traffic chatbot
+### Batch processing of dataset sequences
+
+Process a specific sequence:
 
 ```bash
-uv run python -m src.chatbot.traffic_chatbot
+uv run python -m src.analytics.run_batch_analytics --sequences MVI_20011
 ```
+
+Process all available dataset sequences:
+
+```bash
+uv run python -m src.analytics.run_batch_analytics --all
+```
+
+Limit processing to a maximum number of frames per sequence:
+
+```bash
+uv run python -m src.analytics.run_batch_analytics --all --max-frames 100
+```
+
+Batch analytics results are stored in:
+
+```text
+data/traffic_analytics_final.db
+```
+
+The batch processor maintains independent analytics sessions for each sequence and can skip sequences that have already been completely processed.
+
+### AI traffic chatbot
+
+Run the chatbot using a completed database session ID:
+
+```bash
+uv run python -m src.chatbot.traffic_chatbot --session-id 2
+```
+
+Replace `2` with the session ID you want to query.
+
+The chatbot validates the session before starting. Nonexistent sessions and sessions that are not completed are rejected.
 
 ### Streamlit dashboard
 
@@ -293,6 +336,14 @@ Open the local URL displayed by Streamlit, normally:
 
 `http://localhost:8501`
 
+### Automated tests
+
+Run the complete test suite:
+
+```bash
+uv run pytest -v
+```
+
 ---
 
 ## 8. Database Design
@@ -303,7 +354,13 @@ The system uses SQLite for persistent traffic analytics.
 
 **video_sessions**
 
-Stores video-processing session information, including sequence ID, processed frames and session status.
+Stores video-processing session information, including:
+
+- Session ID
+- Sequence ID
+- Number of processed frames
+- Session start time
+- Processing status
 
 **detections**
 
@@ -317,7 +374,7 @@ Stores frame-level tracked vehicle observations, including:
 
 **vehicle_events**
 
-Stores:
+Stores traffic events such as:
 
 - Entry events
 - Exit events
@@ -326,9 +383,9 @@ Stores:
 
 **traffic_summaries**
 
-Stores the final analytics summary for each video session.
+Stores the final analytics summary for each video-processing session.
 
-The chatbot accesses this database through predefined query functions.
+The chatbot accesses this database through predefined query functions. Database queries are scoped to the selected session.
 
 ---
 
@@ -338,47 +395,81 @@ The system integrates OpenAI GPT-4o-mini using function calling.
 
 The language model interprets natural-language questions and selects predefined database functions to retrieve traffic information.
 
-Example questions:
+The chatbot supports queries for:
+
+- Traffic summary.
+- Total line crossings.
+- Vehicle category-wise crossing counts.
+- Total frame-level detection records.
+- Number of unique tracked vehicles.
+- Currently parked vehicles.
+- Vehicles that have ever been parked.
+- Vehicles currently inside.
+- Total entry and exit events.
+
+### Example questions
 
 - How many vehicles crossed the counting line?
 - How many cars, buses and trucks crossed?
+- How many unique vehicles were detected?
 - How many vehicles are currently parked?
 - How many vehicles have ever been parked?
 - How many vehicles are currently inside?
 - How many vehicles entered and exited?
 - Give me a complete traffic summary.
-- What is the average vehicle speed?
+- How many frame-level detection records are stored?
+
+The chatbot distinguishes between unique tracked vehicles, frame-level detection records and traffic events.
 
 If the required information is unavailable, the chatbot indicates that it cannot provide the value rather than inventing a statistic.
 
-The chatbot does not reprocess the original video.
+The chatbot does not reprocess the original video. It retrieves information from the SQLite database using predefined functions.
 
 ---
 
 ## 10. Experimental Results
 
-The following results were obtained from a 300-frame processing run of sequence `MVI_20011`.
+### 10.1 Full dataset batch processing
 
-### Traffic analytics
+The batch analytics pipeline was executed successfully across all 100 available UA-DETRAC sequences.
 
 | Metric | Result |
 |---|---:|
-| Frames processed | 300 |
-| Unique tracker IDs | 86 |
-| Frame-level detection records | 5,947 |
-| Total line crossings | 15 |
-| Car crossings | 13 |
+| Total sequences processed | 100 |
+| Total frames processed | 140,131 |
+| Vehicle detection records | 1,685,580 |
+| Vehicle events recorded | 8,332 |
+| Traffic summaries generated | 100 |
+| Completed sessions | 100 |
+
+All 100 sequences were recorded with completed status in the SQLite database.
+
+These results demonstrate successful dataset processing and database integration. They do not represent detection or tracking accuracy.
+
+### 10.2 Individual sequence analytics
+
+A detailed processing run was performed on sequence `MVI_20011`.
+
+| Metric | Result |
+|---|---:|
+| Frames processed | 664 |
+| Unique tracker IDs | 148 |
+| Frame-level detection records | 13,127 |
+| Total line crossings | 31 |
+| Car crossings | 29 |
 | Bus crossings | 1 |
 | Truck crossings | 1 |
-| Total entries | 13 |
+| Total entries | 26 |
 | Total exits | 0 |
-| Vehicles currently inside | 13 |
+| Vehicles currently inside | 26 |
 | Currently parked vehicles | 0 |
 | Vehicles ever parked | 1 |
 
-These results describe the configured demonstration video and are not general performance guarantees.
+These results describe one configured demonstration sequence and are not general performance guarantees.
 
-### Detection evaluation
+Frame-level detection records represent vehicle observations across video frames, not unique vehicles.
+
+### 10.3 Detection evaluation
 
 A preliminary evaluation was performed on sequence `MVI_20011`, sampling every tenth frame.
 
@@ -397,29 +488,30 @@ The evaluation used a custom one-to-one IoU matching procedure with an IoU thres
 
 This is a preliminary car-class evaluation, not an official UA-DETRAC benchmark result. The detector uses pretrained COCO weights and has not been fine-tuned on the dataset.
 
-### Automated testing
+### 10.4 Automated testing
 
 Pytest was used to validate core functionality.
 
-**Current test result: 17 passed.**
-
+**Current test result: 18 passed.**
 
 The tests cover:
+
 - Vehicle line crossing and duplicate-count prevention.
 - Opposite-direction crossing and independent vehicle counting.
 - Parking classification and moving-vehicle rejection.
 - Entry and exit detection.
 - Database operations.
 - Tracking ID extraction across consecutive mocked frames.
-- Chatbot database-tool dispatch for summary, event counts, category counts,
-  total detections, current parking and vehicles inside.
+- Chatbot database-tool dispatch for summary, event counts, category counts, total detections, unique vehicles, current parking and vehicles inside.
 - Handling of unsupported tool names.
 
-Run tests using:
+Run the tests using:
 
 ```bash
-uv run pytest tests/test_traffic_logic.py -v
+uv run pytest -v
 ```
+
+The tracking test uses mocked frame results and does not establish benchmark-level identity-tracking accuracy.
 
 ---
 
@@ -429,13 +521,15 @@ uv run pytest tests/test_traffic_logic.py -v
 
 - Vehicle detection uses pretrained COCO classes and is not fine-tuned on UA-DETRAC.
 - The current model does not provide a dedicated van class.
-- Tracking IDs may fragment or change during long-term tracking.
-- Counting and entry/exit currently use configured horizontal boundaries.
+- COCO truck predictions are not equivalent to the UA-DETRAC Others category.
+- Tracking IDs may fragment or change during long-term tracking and occlusion.
+- Counting and entry/exit detection currently use configured horizontal boundaries.
 - Parking detection uses a fixed ROI and frame-to-frame displacement.
-- Parking and tracking recovery can be improved for temporary occlusion.
-- Average speed is not currently calculated.
+- Counting lines and parking regions require camera-specific calibration.
 - Tracking metrics such as MOTA, IDF1 and HOTA have not yet been measured.
+- Average vehicle speed is not currently calculated.
 - The current entry/exit implementation allows at most one entry and one exit per tracking ID.
+- Detection evaluation is limited to a sampled subset of one sequence rather than the complete dataset.
 
 ### Future enhancements
 
@@ -447,6 +541,7 @@ uv run pytest tests/test_traffic_logic.py -v
 - Introduce real-time video streaming.
 - Add dashboard visualizations for vehicle trajectories and traffic trends.
 - Support multiple cameras and concurrent video sessions.
+- Improve parking detection and recovery during temporary occlusion.
 
 ---
 
@@ -456,6 +551,8 @@ The AI-Powered Vehicle Detection, Tracking and Conversational Traffic Analytics 
 
 By combining computer vision, multi-object tracking, event-based analytics, relational database storage and conversational AI, the system converts traffic video into structured and queryable information.
 
+The implementation includes an automated batch-processing pipeline for all 100 UA-DETRAC sequences, session-based database storage, a conversational traffic analytics chatbot and an interactive Streamlit dashboard.
+
 The modular architecture supports further improvements in detection accuracy, tracking robustness, analytics capabilities and real-time deployment.
 
 ---
@@ -464,6 +561,6 @@ The modular architecture supports further improvements in detection accuracy, tr
 
 **Project:** AI-Powered Vehicle Detection, Tracking and Conversational Traffic Analytics System
 
-**Repository:** <https://github.com/AshaPradeepthi/vehicle-intelligence-system></https://github.com/AshaPradeepthi/vehicle-intelligence-system>
+**Repository:** https://github.com/AshaPradeepthi/vehicle-intelligence-system
 
-**Technologies:** Python, YOLO11, ByteTrack, OpenCV, SQLite, OpenAI API and Streamlit.
+**Technologies:** Python, YOLO11, ByteTrack, OpenCV, SQLite, OpenAI API, GPT-4o-mini and Streamlit.

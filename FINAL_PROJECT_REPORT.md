@@ -4,11 +4,13 @@
 
 ## 1. Project Overview
 
-This project implements an AI-powered traffic analytics system that detects vehicles in video footage, tracks their movement, counts line crossings, identifies potential parking activity, monitors entry and exit events, and provides traffic information through a conversational AI chatbot.
+This project implements an AI-powered traffic analytics system that detects vehicles in traffic video footage, tracks their movement, counts line crossings, identifies potential parking activity, monitors entry and exit events, and provides traffic information through a conversational AI chatbot.
 
-The system combines computer vision, object tracking, event processing, database management, and Large Language Model (LLM) function calling.
+The system combines computer vision, multi-object tracking, event processing, database management, and Large Language Model (LLM) function calling.
 
-The chatbot retrieves information from the database through predefined analytics functions. This ensures that numerical answers are based on recorded traffic data rather than generated or assumed values.
+The chatbot retrieves information from the database through predefined analytics functions. Numerical answers are therefore based on recorded traffic data rather than generated or assumed values.
+
+The implementation also includes a batch-processing pipeline that processes multiple UA-DETRAC sequences and stores independent analytics sessions in SQLite.
 
 ## 2. Project Objectives
 
@@ -23,12 +25,13 @@ The main objectives are:
 - Store detection records and traffic events in a database.
 - Enable natural-language queries using an LLM-powered chatbot.
 - Present traffic analytics through an interactive dashboard.
+- Process multiple traffic sequences through an automated batch pipeline.
 
 ## 3. Technology Stack
 
 | Component | Technology |
 |---|---|
-| Programming language | Python |
+| Programming language | Python 3.12 |
 | Computer vision | OpenCV |
 | Object detection | YOLO11n |
 | Object tracking | ByteTrack |
@@ -39,6 +42,7 @@ The main objectives are:
 | Dashboard | Streamlit |
 | Testing | Pytest |
 | Environment and dependencies | uv |
+| Version control | Git and GitHub |
 
 ## 4. Dataset Description
 
@@ -59,7 +63,7 @@ The annotation categories include:
 - Van
 - Others
 
-The XML annotations provide bounding-box coordinates and vehicle attributes.
+The XML annotations provide vehicle bounding-box coordinates, target IDs, frame information and additional attributes.
 
 ### 4.2 Dataset Processing
 
@@ -73,60 +77,70 @@ The XML annotations were parsed to extract:
 
 OpenCV was used to load and visualize the corresponding images.
 
-A sample ground-truth visualization was generated to verify that the extracted annotations correctly correspond to the vehicles in the image.
+Sample ground-truth visualizations were generated to verify that the extracted annotations correctly correspond to vehicles in the images.
+
+The dataset contains 100 sequences and 140,131 frames in the processed dataset directory.
 
 ### 4.3 Dataset and Model Compatibility
 
 The pretrained YOLO model uses COCO class labels, whereas UA-DETRAC uses its own annotation categories.
 
-For the current implementation, the detector filters the COCO classes:
+The current implementation filters the following COCO classes:
 
 - Car
 - Bus
 - Truck
 
-The model was not fine-tuned on UA-DETRAC. Therefore, the pretrained model's predictions are not treated as a perfect category mapping to all UA-DETRAC categories.
+The model has not been fine-tuned on UA-DETRAC. The COCO truck class is not equivalent to the UA-DETRAC Others category, and the implementation does not provide a dedicated van class.
 
-The quantitative detection evaluation described below focuses on the car category.
+The quantitative detection evaluation focuses on the car category to avoid claiming an unsupported category mapping.
 
 ## 5. System Architecture
 
 The system follows a modular processing pipeline.
 
 ```text
-              Traffic Video
-                    |
-                    v
-          Vehicle Detection
-              YOLO11n
-                    |
-                    v
-           Vehicle Tracking
-              ByteTrack
-                    |
-                    v
-          Traffic Event Processing
-          /         |          \
-         v          v           v
-      Counting    Parking    Entry / Exit
-          \         |          /
-           \        |         /
-                    v
-             SQLite Database
-                    |
-                    v
-           Analytics Query Layer
-                    |
-                    v
-             OpenAI GPT-4o-mini
-              Function Calling
-                    |
-                    v
-          Conversational Chatbot
-                    |
-                    v
-           Streamlit Dashboard
+                 Traffic Video
+                      |
+                      v
+               OpenCV Frame
+                Extraction
+                      |
+                      v
+               YOLO11n Model
+              Vehicle Detection
+                      |
+                      v
+                 ByteTrack
+              Vehicle Tracking
+                      |
+            +---------+---------+
+            |         |         |
+            v         v         v
+         Vehicle   Parking   Entry/Exit
+         Counting  Detection  Detection
+            |         |         |
+            +---------+---------+
+                      |
+                      v
+              Traffic Analytics
+                      |
+                      v
+               SQLite Database
+                      |
+             +--------+--------+
+             |                 |
+             v                 v
+         AI Chatbot        Streamlit
+        OpenAI API         Dashboard
+             |                 |
+             +--------+--------+
+                      |
+                      v
+               Traffic Insights
 ```
+
+The batch analytics module executes the processing pipeline independently for each selected sequence and maintains separate database sessions.
 
 ## 6. Implementation Details
 
@@ -140,7 +154,7 @@ The detector processes individual video frames and extracts:
 - Confidence score
 - Bounding-box coordinates
 
-The detection output is represented using the following information:
+The detection output contains:
 
 - `class_id`
 - `vehicle_type`
@@ -157,12 +171,14 @@ The tracking module:
 
 - Assigns tracking IDs to detected vehicles.
 - Maintains IDs across consecutive frames.
-- Uses previous tracking information to associate detections.
+- Associates detections with existing tracks.
 - Maintains vehicle identity during short-term detection variations where possible.
 
-The tracker uses persistent tracking across frames.
+Persistent tracking is used across frames within a sequence.
 
-Tracking IDs are scoped to a video-processing session. They should not be interpreted as permanent real-world vehicle identities.
+The tracker is reset between independent sequences so that tracking state is not unintentionally carried over.
+
+Tracking IDs are scoped to a processing session. They should not be interpreted as permanent real-world vehicle identities.
 
 ### 6.3 Vehicle Counting
 
@@ -170,7 +186,7 @@ A virtual horizontal counting line was implemented.
 
 The bottom-centre point of each vehicle's bounding box is used to determine its position relative to the line.
 
-The system compares the previous and current positions to identify a crossing.
+The system compares previous and current positions to identify a crossing.
 
 A set of already-counted tracking IDs prevents the same tracking ID from being counted repeatedly.
 
@@ -186,9 +202,9 @@ The current implementation counts each tracking ID only once, regardless of cros
 
 Parking detection uses a configurable rectangular region of interest (ROI).
 
-The system monitors the vehicle's position within the ROI and calculates its movement between consecutive observations.
+The system monitors vehicle positions within the ROI and calculates movement between consecutive observations.
 
-If the vehicle remains sufficiently stationary inside the ROI for the configured duration, it is classified as parked.
+If a vehicle remains sufficiently stationary inside the ROI for the configured duration, it is classified as potentially parked.
 
 The implementation maintains:
 
@@ -198,7 +214,7 @@ The implementation maintains:
 - Current parked count
 - Total vehicles ever classified as parked
 
-The current demonstration uses a five-second stationary threshold and a predefined ROI.
+The demonstration configuration uses a five-second stationary threshold and a predefined ROI.
 
 This is a rule-based parking approximation, not a fully validated parking-space occupancy system.
 
@@ -218,11 +234,11 @@ The system records:
 - Event type
 - Frame number
 
-The current implementation supports one entry and one exit event per tracking ID. The boundary direction must be configured according to the camera's actual orientation.
+The current implementation supports at most one entry and one exit event per tracking ID. Boundary direction must be configured according to the camera's actual orientation.
 
 ### 6.6 Traffic Analytics
 
-The analytics module combines information from the counting, parking, and entry/exit modules.
+The analytics module combines information from the counting, parking and entry/exit modules.
 
 It generates:
 
@@ -236,15 +252,39 @@ It generates:
 - Total exit events
 - Vehicles currently inside
 
-The system distinguishes between unique tracker IDs, line-crossing events, and frame-level detection records.
+The system distinguishes between unique tracker IDs, line-crossing events and frame-level detection records. These represent different measurements and should not be treated as interchangeable.
 
-These represent different measurements and should not be treated as interchangeable.
+### 6.7 Batch Analytics
+
+A batch-processing module was implemented to process individual or all available dataset sequences.
+
+The module:
+
+1. Retrieves available sequences and their frame counts.
+2. Validates the requested sequence IDs.
+3. Resets tracker state between independent sequences.
+4. Creates a separate database session for each sequence.
+5. Processes video frames and extracts vehicle detections.
+6. Executes counting, parking and entry/exit analytics.
+7. Stores detections and traffic events.
+8. Generates and stores a traffic summary.
+9. Records the final session status.
+
+The implementation supports:
+
+- Processing selected sequences.
+- Processing all available sequences.
+- Limiting the number of frames per sequence.
+- Skipping sequences that already have a completed session with the expected frame count.
+- Restarting incomplete or outdated sessions.
+
+The final batch results are stored in `data/traffic_analytics_final.db`.
 
 ## 7. Database Design
 
 SQLite was used to persist traffic information.
 
-The implementation contains the following main tables:
+The implementation contains four main tables.
 
 ### 7.1 video_sessions
 
@@ -253,7 +293,7 @@ Stores video-processing session information.
 Important fields include:
 
 - Session ID
-- Video or sequence name
+- Sequence ID
 - Number of processed frames
 - Session start time
 - Session status
@@ -284,23 +324,27 @@ Stores traffic events such as:
 
 ### 7.4 traffic_summaries
 
-Stores the final analytics summary for a completed processing session.
+Stores the final analytics summary for each processing session.
 
 The summary is stored as structured JSON.
 
 ### 7.5 Database Validation
 
-The database was verified after processing 300 frames.
+The final database was verified after full dataset batch processing.
 
-The following records were retrieved successfully:
+| Database metric | Result |
+|---|---:|
+| Video sessions | 100 |
+| Completed sessions | 100 |
+| Processed frames | 140,131 |
+| Detection records | 1,685,580 |
+| Vehicle events | 8,332 |
+| Traffic summaries | 100 |
+| Unique sequences | 100 |
 
-- 1 completed video session
-- 5,947 frame-level tracked vehicle records
-- 13 entry events
-- 15 line-crossing events
-- 1 parking event
+The database was also checked for individual session retrieval and session-specific analytics queries.
 
-The final analytics summary was also successfully stored and retrieved.
+The chatbot validates the requested session ID and rejects nonexistent or incomplete sessions.
 
 ## 8. Conversational AI Chatbot
 
@@ -316,7 +360,9 @@ The chatbot can retrieve:
 - Event counts
 - Vehicle category counts
 - Total frame-level detection records
+- Unique tracked vehicle count
 - Currently parked vehicle count
+- Vehicles ever classified as parked
 - Vehicles currently inside the monitored region
 
 ### 8.2 Function-Calling Workflow
@@ -333,16 +379,35 @@ The chatbot can retrieve:
 
 The chatbot is instructed to use database-backed analytics functions for numerical answers.
 
-It does not rely on the LLM to calculate or invent traffic statistics.
+It distinguishes between:
 
-If a requested metric is unavailable, the chatbot communicates that the information is not available in the current dataset or analytics functions.
+- Unique tracked vehicles
+- Frame-level detection records
+- Traffic events
 
-For example, average vehicle speed is not currently calculated, so the chatbot does not invent an average speed.
+If a requested metric is unavailable, the chatbot communicates that the information is unavailable rather than generating an unsupported value.
 
-### 8.4 Example Questions
+For example, average vehicle speed is not currently calculated.
+
+### 8.4 Session Validation
+
+The chatbot requires a session ID when launched.
+
+Before starting, it checks whether:
+
+- The requested session exists.
+- The session has completed processing.
+
+Nonexistent and incomplete sessions are rejected.
+
+This ensures that chatbot queries are associated with a valid processing session.
+
+### 8.5 Example Questions
 
 - How many vehicles crossed the line?
-- How many cars, buses and trucks crossed the line?
+- How many cars, buses and trucks crossed?
+- How many unique vehicles were detected?
+- How many frame-level detection records are stored?
 - How many vehicles are currently parked?
 - How many vehicles entered the monitored area?
 - How many vehicles are currently inside?
@@ -365,17 +430,55 @@ It displays:
 - Traffic event records
 - AI chatbot interface
 
-The dashboard also allows the user to select a completed video-processing session.
+The dashboard allows the user to select a processing session and view the corresponding analytics.
 
 ## 10. Experimental Results
 
-### 10.1 Detection Evaluation
+### 10.1 Full Dataset Batch Processing
+
+The batch analytics pipeline was executed successfully across all 100 available UA-DETRAC sequences.
+
+| Metric | Result |
+|---|---:|
+| Total sequences processed | 100 |
+| Total frames processed | 140,131 |
+| Vehicle detection records | 1,685,580 |
+| Vehicle events recorded | 8,332 |
+| Traffic summaries generated | 100 |
+| Completed sessions | 100 |
+
+All 100 sequences were recorded with completed status in the final SQLite database.
+
+These results demonstrate successful dataset processing and database integration. They do not represent detection or tracking accuracy.
+
+### 10.2 Individual Sequence Analytics
+
+A detailed processing run was performed on sequence `MVI_20011`.
+
+| Metric | Result |
+|---|---:|
+| Frames processed | 664 |
+| Unique tracker IDs | 148 |
+| Frame-level detection records | 13,127 |
+| Total line crossings | 31 |
+| Car line crossings | 29 |
+| Bus line crossings | 1 |
+| Truck line crossings | 1 |
+| Entry events | 26 |
+| Exit events | 0 |
+| Vehicles currently inside | 26 |
+| Currently parked vehicles | 0 |
+| Vehicles ever classified as parked | 1 |
+
+These results describe one configured demonstration sequence and are not general performance guarantees.
+
+The 13,127 detection records represent frame-level observations, not unique physical vehicles.
+
+### 10.3 Detection Evaluation
 
 Detection evaluation was performed on sequence `MVI_20011`.
 
-The evaluation sampled every tenth annotated frame.
-
-A total of 67 frames were evaluated.
+The evaluation sampled every tenth annotated frame. A total of 67 frames were evaluated.
 
 The evaluation used:
 
@@ -411,49 +514,38 @@ F1 = 2 × (Precision × Recall) / (Precision + Recall)
 
 These are preliminary results for the car category using the project's custom evaluation procedure. They are not official UA-DETRAC benchmark scores.
 
-### 10.2 Tracking and Traffic Analytics
+### 10.4 Chatbot Validation
 
-The integrated pipeline was executed on 300 frames.
+The chatbot was tested using session ID 2, corresponding to the completed `MVI_20011` processing session.
 
-| Metric | Result |
+The following database-backed results were verified:
+
+| Query | Verified result |
 |---|---:|
-| Frames processed | 300 |
-| Unique tracker IDs observed | 86 |
-| Frame-level tracked vehicle records | 5,947 |
-| Total line crossings | 15 |
-| Car line crossings | 13 |
-| Bus line crossings | 1 |
-| Truck line crossings | 1 |
-| Entry events | 13 |
+| Unique tracked vehicles | 148 |
+| Total line crossings | 31 |
+| Car crossings | 29 |
+| Bus crossings | 1 |
+| Truck crossings | 1 |
+| Entry events | 26 |
 | Exit events | 0 |
-| Vehicles currently inside | 13 |
-| Currently parked vehicles | 0 |
-| Vehicles ever classified as parked | 1 |
-| Most frequent crossing category | Car |
+| Frame-level detection records | 13,127 |
 
-The number of unique tracker IDs is not necessarily the number of unique physical vehicles because tracking fragmentation and ID reassignment can occur.
+Session validation was also tested:
 
-### 10.3 Chatbot Validation
+- Valid session ID 2 successfully started the chatbot.
+- Invalid session ID 99999 was rejected with an appropriate error.
 
-The chatbot was tested with different natural-language questions.
-
-| Question | Expected database-backed answer |
-|---|---|
-| How many vehicles crossed the line? | 15 |
-| How many cars crossed the line? | 13 |
-| How many buses crossed the line? | 1 |
-| How many trucks crossed the line? | 1 |
-| How many vehicles are currently parked? | 0 |
-| How many vehicles were ever parked? | 1 |
-| How many vehicles are currently inside? | 13 |
-
-The chatbot also correctly indicated that average vehicle speed was unavailable instead of generating an unsupported value.
+The chatbot tests use mocked database query results and do not constitute a full live OpenAI API integration test.
 
 ## 11. Automated Testing
 
-Pytest was used to validate the traffic-processing logic and database operations.
+Pytest was used to validate the traffic-processing logic, database operations and chatbot tool execution.
+
+**Final test result: 18 passed.**
 
 The implemented tests cover:
+
 1. Vehicle crossing detection.
 2. Prevention of repeated counting.
 3. Parking classification after the stationary threshold.
@@ -468,17 +560,24 @@ The implemented tests cover:
 12. Chatbot event-count tool execution.
 13. Chatbot vehicle-category tool execution.
 14. Chatbot total-detections tool execution.
-15. Chatbot current-parking tool execution.
-16. Chatbot vehicles-inside tool execution.
-17. Handling of unknown chatbot tool names.
+15. Chatbot unique-vehicle-count tool execution.
+16. Chatbot current-parking tool execution.
+17. Chatbot vehicles-inside tool execution.
+18. Handling of unknown chatbot tool names.
 
 Test execution command:
 
-`uv run pytest tests/test_traffic_logic.py -v`
+```bash
+uv run pytest -v
+```
 
-Result: 17 tests passed.
+Final result:
 
-The tracking test uses simulated YOLO results. Chatbot tool tests use mocked database query results and do not call the OpenAI API. These tests validate selected module-level behavior, not exhaustive end-to-end tracking or LLM integration.
+```text
+18 passed in 6.89s
+```
+
+The tracking test uses simulated YOLO results. Chatbot tool tests use mocked database query results and do not call the OpenAI API. These tests validate selected module-level behavior, not exhaustive end-to-end detection, tracking or LLM integration.
 
 ## 12. Challenges and Solutions
 
@@ -500,23 +599,35 @@ Repeated detections across frames could result in duplicate vehicle counts.
 
 **Solution:** Integrated ByteTrack and maintained a set of already-counted tracking IDs.
 
-### Challenge 4: Distinguishing Historical and Current Parking Information
+### Challenge 4: Tracker State Between Sequences
+
+Persistent tracking can unintentionally carry state between independent video sequences.
+
+**Solution:** Implemented tracker-state reset functionality between sequences while retaining the loaded detection model.
+
+### Challenge 5: Distinguishing Historical and Current Parking Information
 
 A historical parking event does not necessarily mean that a vehicle is currently parked.
 
-**Solution:** Implemented separate queries for currently parked vehicles and historical parking events.
+**Solution:** Implemented separate analytics for currently parked vehicles and historical parking events.
 
-### Challenge 5: Preventing Chatbot Hallucinations
+### Challenge 6: Preventing Chatbot Hallucinations
 
 An LLM may generate unsupported numerical answers if it is not connected to reliable data.
 
 **Solution:** Implemented controlled function calling with predefined database-backed analytics functions.
 
-### Challenge 6: Database Consistency
+### Challenge 7: Database Consistency
 
 Traffic events and analytics summaries needed to remain associated with the correct video-processing session.
 
 **Solution:** Introduced session-based storage using SQLite and associated detection records and events with session IDs.
+
+### Challenge 8: Processing Multiple Dataset Sequences
+
+Processing multiple independent sequences requires correct session management and tracker-state handling.
+
+**Solution:** Implemented a batch-processing pipeline with sequence validation, independent sessions, completion tracking and restart handling.
 
 ## 13. Limitations
 
@@ -526,12 +637,14 @@ The current implementation has the following limitations:
 - Detection evaluation is limited to the car category and a sampled subset of one sequence.
 - The counting line and parking ROI are demonstration configurations and require calibration for different camera views.
 - Tracking IDs can change because of occlusion or tracking fragmentation.
+- The tracking test does not establish benchmark-level identity consistency.
 - Parking detection uses a stationary-duration heuristic and may mistake temporary stops for parking.
 - Entry/exit detection currently uses a single horizontal boundary.
 - The current entry/exit logic does not support repeated trips by the same tracking ID.
 - Zero exit events in the evaluated sequence should not be interpreted as proof that the system works for every exit scenario.
 - The system does not currently calculate vehicle speed or perform complete multi-camera tracking.
-- The 17 automated tests cover traffic logic and database operations, not every end-to-end component.
+- The 18 automated tests cover selected traffic logic, database operations and chatbot tool dispatch, not every end-to-end component.
+- Full dataset processing results demonstrate successful execution and storage, not model accuracy across all frames.
 
 ## 14. Future Enhancements
 
@@ -545,19 +658,20 @@ Possible improvements include:
 - Supporting multiple entry and exit boundaries.
 - Supporting repeated entry and exit events.
 - Adding speed estimation and congestion analysis.
-- Adding more comprehensive integration tests for detection, tracking, and chatbot tools.
+- Adding integration tests for detection, tracking and live chatbot interactions.
 - Supporting multiple cameras and concurrent video sessions.
 - Adding downloadable analytics reports and historical comparisons.
 
-
 ## 15. Conclusion
 
-The project demonstrates an end-to-end vehicle intelligence pipeline integrating object detection, multi-object tracking, traffic event processing, database storage, conversational AI, and dashboard visualization.
+The project demonstrates an end-to-end vehicle intelligence pipeline integrating object detection, multi-object tracking, traffic event processing, database storage, conversational AI and dashboard visualization.
 
-YOLO11n and ByteTrack provide the computer-vision foundation, while custom Python modules implement counting, parking, and entry/exit logic.
+YOLO11n and ByteTrack provide the computer-vision foundation, while custom Python modules implement counting, parking and entry/exit logic.
 
 SQLite stores the resulting observations and events. GPT-4o-mini uses controlled function calling to retrieve database-backed analytics and respond to natural-language questions.
 
-The completed implementation was tested on a 300-frame traffic sequence, generated traffic analytics, persisted the results, and successfully provided conversational responses through the chatbot and Streamlit dashboard.
+The completed implementation processed all 100 available UA-DETRAC sequences, covering 140,131 frames, and stored the resulting analytics in 100 completed database sessions.
 
-The project provides a modular foundation for further development into a more comprehensive intelligent traffic monitoring system.
+The project also includes preliminary detection evaluation, an individual sequence analytics demonstration, session-aware chatbot validation and an automated test suite with 18 passing tests.
+
+The modular architecture provides a foundation for further development into a more comprehensive intelligent traffic monitoring system.

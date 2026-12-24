@@ -31,7 +31,7 @@ st.caption(
 # --------------------------------------------------
 
 BASE_DIR = Path(__file__).resolve().parent
-DB_PATH = BASE_DIR / "data" / "traffic_analytics.db"
+DB_PATH = BASE_DIR / "data" / "traffic_analytics_final.db"
 
 db = DatabaseManager(db_path=str(DB_PATH))
 
@@ -59,7 +59,7 @@ sessions = fetch_data("""
         start_time,
         status
     FROM video_sessions
-    WHERE status = 'completed'
+    WHERE status IN ('completed', 'partial')
     ORDER BY session_id DESC
 """)
 
@@ -356,7 +356,8 @@ if question:
 
             try:
                 chatbot = TrafficChatbot(
-                    session_id=session_id
+                    session_id=session_id,
+                    db_path=str(DB_PATH)
                 )
 
                 answer = chatbot.ask(question)

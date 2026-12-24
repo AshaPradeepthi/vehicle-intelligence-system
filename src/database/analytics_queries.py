@@ -5,9 +5,9 @@ import json
 
 class AnalyticsQueries:
 
-    def __init__(self, session_id=1):
+    def __init__(self, session_id=1, db_path="data/traffic_analytics_final.db"):
 
-        self.db = DatabaseManager()
+        self.db = DatabaseManager(db_path=db_path)
         self.session_id = session_id
 
     def get_summary(self):
@@ -93,6 +93,15 @@ class AnalyticsQueries:
 
         return summary.get(
             "vehicles_currently_inside",
+            0
+        )
+
+    def get_unique_vehicle_count(self):
+        """Return the number of unique tracked vehicles."""
+        summary = self.get_summary()
+
+        return summary.get(
+            "total_detected_vehicles",
             0
         )
 

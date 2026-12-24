@@ -143,3 +143,28 @@ def get_ignored_regions(xml_path: Path):
         })
 
     return regions
+
+
+def list_sequences():
+    """Return all dataset sequences containing JPG frames."""
+
+    if not IMAGE_ROOT.exists():
+        raise FileNotFoundError(
+            f"Image directory not found: {IMAGE_ROOT}"
+        )
+
+    sequences = []
+
+    for folder in sorted(IMAGE_ROOT.iterdir()):
+        if not folder.is_dir():
+            continue
+
+        frame_paths = sorted(folder.glob("img*.jpg"))
+
+        if frame_paths:
+            sequences.append({
+                "sequence_id": folder.name,
+                "frame_count": len(frame_paths)
+            })
+
+    return sequences

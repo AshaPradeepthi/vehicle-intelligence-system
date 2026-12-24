@@ -1,11 +1,13 @@
 
 import os
 import json
+import argparse
 
 from openai import OpenAI
 from dotenv import load_dotenv
 
 from src.database.analytics_queries import AnalyticsQueries
+from src.database.db_manager import DatabaseManager
 
 
 # Load API key from the .env file.
@@ -14,7 +16,7 @@ load_dotenv()
 
 class TrafficChatbot:
 
-    def __init__(self, session_id=1):
+    def __init__(self, session_id=1, db_path="data/traffic_analytics_final.db"):
 
         api_key = os.getenv("OPENAI_API_KEY")
 
@@ -27,7 +29,7 @@ class TrafficChatbot:
         self.client = OpenAI(api_key=api_key)
 
         self.queries = AnalyticsQueries(
-            session_id=session_id
+            session_id=session_id, db_path=db_path
         )
 
         self.model = "gpt-4o-mini"
@@ -117,7 +119,27 @@ class TrafficChatbot:
                     "strict": True
                 }
             },
-            
+
+            {
+                "type": "function",
+                "function": {
+                    "name": "get_unique_vehicle_count",
+                    "description": (
+                    "Get the number of unique vehicles detected, "
+                        "based on unique tracker IDs. Use this tool "
+                        "when asked how many unique vehicles were detected. "
+                        "Do not use total frame-level detection records."
+                    ),
+                    "parameters": {
+                        "type": "object",
+                        "properties": {},
+                        "required": [],
+                        "additionalProperties": False
+                    },
+                    "strict": True
+                }
+            },
+
             {
                 "type": "function",
                 "function" : {
@@ -173,6 +195,10 @@ class TrafficChatbot:
 
             return self.queries.get_total_detections()
 
+        elif tool_name == "get_unique_vehicle_count":
+
+            return self.queries.get_unique_vehicle_count()
+
         elif tool_name == "get_currently_parked_count":
 
             return self.queries.get_currently_parked_count()
@@ -181,9 +207,11 @@ class TrafficChatbot:
 
             return self.queries.get_vehicles_inside()
 
+
+
         return {"error": "Unknown tool requested."}
 
-        
+
 
     # Process the user's natural-language question.
     def ask(self, question):
@@ -259,23 +287,53 @@ class TrafficChatbot:
 
 if __name__ == "__main__":
 
-    chatbot = TrafficChatbot(session_id=1)
+    parser = argparse.ArgumentParser(
+        description="AI-powered traffic analytics chatbot"
+    )
+
+    parser.add_argument(
+        "--session-id",
+        type=int,
+        required=True,
+        help="Database session ID to query"
+    )
+
+    args = parser.parse_args()
+
+    db_path = "data/traffic_analytics_final.db"
+
+    db = DatabaseManager(db_path=db_path)
+    session = db.get_session(args.session_id)
+
+    if session is None:
+        parser.error(f"Session ID {args.session_id} does not exist.")
+
+    if session["status"] != "completed":
+        parser.error(
+            f"Session {args.session_id} is not completed. "
+            f"Current status: {session['status']}"
+        )
+
+    chatbot = TrafficChatbot(
+        session_id=args.session_id,
+        db_path=db_path
+    )
 
     print("\nAI TRAFFIC ANALYTICS CHATBOT")
     print("============================")
+    print(f"Selected session ID: {args.session_id}")
+    print(f"Sequence ID: {session['sequence_id']}")
+    print(f"Session status: {session['status']}")
 
     while True:
-
         question = input("\nAsk a traffic question (type exit to quit): ")
 
         if question.lower().strip() == "exit":
-            print("Chatbot session ended.")
+            print("Exiting chatbot.")
             break
 
         try:
             answer = chatbot.ask(question)
-
-            print("\nChatbot:", answer)
-
+            print(f"\nChatbot: {answer}")
         except Exception as error:
-            print("\nError:", error)
+            print(f"\nError: {error}")

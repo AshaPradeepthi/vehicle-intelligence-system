@@ -106,6 +106,69 @@ class DatabaseManager:
 
             return cursor.lastrowid
 
+    def get_latest_session(self, sequence_id):
+        """Return the latest session for a sequence, if one exists."""
+
+        with self.get_connection() as conn:
+            row = conn.execute("""
+                SELECT session_id, total_frames, status
+                FROM video_sessions
+                WHERE sequence_id = ?
+                ORDER BY session_id DESC
+                LIMIT 1
+            """, (sequence_id,)).fetchone()
+
+        if row is None:
+            return None
+
+        return {
+            "session_id": row[0],
+            "total_frames": row[1],
+            "status": row[2],
+        }
+
+    def get_session(self, session_id):
+        """Return session details for a given session ID."""
+
+        with self.get_connection() as conn:
+            row = conn.execute("""
+                SELECT session_id, sequence_id, total_frames, status
+                FROM video_sessions
+                WHERE session_id = ?
+            """, (session_id,)).fetchone()
+
+        if row is None:
+            return None
+
+        return {
+            "session_id": row[0],
+            "sequence_id": row[1],
+            "total_frames": row[2],
+            "status": row[3]
+        }
+
+    def delete_session(self, session_id):
+        """Delete a session and all its associated analytics records."""
+
+        with self.get_connection() as conn:
+            conn.execute(
+                "DELETE FROM detections WHERE session_id = ?",
+                (session_id,)
+            )
+            conn.execute(
+                "DELETE FROM vehicle_events WHERE session_id = ?",
+                (session_id,)
+            )
+            conn.execute(
+                "DELETE FROM traffic_summaries WHERE session_id = ?",
+                (session_id,)
+            )
+            conn.execute(
+                "DELETE FROM video_sessions WHERE session_id = ?",
+                (session_id,)
+            )
+
+
     def save_detections(
         self,
         session_id,
@@ -182,13 +245,13 @@ class DatabaseManager:
                 json.dumps(report)
             ))
 
-    def finish_session(self, session_id, total_frames):
+    def finish_session(self, session_id, total_frames, status="completed"):
 
         with self.get_connection() as conn:
 
             conn.execute("""
                 UPDATE video_sessions
                 SET total_frames = ?,
-                    status = 'completed'
+                    status = ?
                 WHERE session_id = ?
-            """, (total_frames, session_id))
+            """, (total_frames, status, session_id))
