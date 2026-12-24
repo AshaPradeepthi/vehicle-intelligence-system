@@ -454,8 +454,6 @@ The chatbot also correctly indicated that average vehicle speed was unavailable 
 Pytest was used to validate the traffic-processing logic and database operations.
 
 The implemented tests cover:
-
-The implemented tests cover:
 1. Vehicle crossing detection.
 2. Prevention of repeated counting.
 3. Parking classification after the stationary threshold.
@@ -550,7 +548,7 @@ Possible improvements include:
 - Adding more comprehensive integration tests for detection, tracking, and chatbot tools.
 - Supporting multiple cameras and concurrent video sessions.
 - Adding downloadable analytics reports and historical comparisons.
-- The existing integration-testing item can remain, since comprehensive end-to-end tests are still not present.
+
 
 ## 15. Conclusion
 
