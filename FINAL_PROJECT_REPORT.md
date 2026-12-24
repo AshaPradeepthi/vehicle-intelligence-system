@@ -455,6 +455,7 @@ Pytest was used to validate the traffic-processing logic and database operations
 
 The implemented tests cover:
 
+The implemented tests cover:
 1. Vehicle crossing detection.
 2. Prevention of repeated counting.
 3. Parking classification after the stationary threshold.
@@ -464,14 +465,22 @@ The implemented tests cover:
 7. Database creation and retrieval operations.
 8. Prevention of recounting in the opposite direction.
 9. Independent counting of multiple vehicles.
+10. Tracking ID extraction across consecutive mocked frames.
+11. Chatbot traffic summary tool execution.
+12. Chatbot event-count tool execution.
+13. Chatbot vehicle-category tool execution.
+14. Chatbot total-detections tool execution.
+15. Chatbot current-parking tool execution.
+16. Chatbot vehicles-inside tool execution.
+17. Handling of unknown chatbot tool names.
 
-**Test execution command:**
+Test execution command:
 
 `uv run pytest tests/test_traffic_logic.py -v`
 
-**Result: 9 tests passed.**
+Result: 17 tests passed.
 
-These tests validate the implemented traffic logic and database operations. They do not represent exhaustive validation of the complete detection, tracking, or live LLM integration pipeline.
+The tracking test uses simulated YOLO results. Chatbot tool tests use mocked database query results and do not call the OpenAI API. These tests validate selected module-level behavior, not exhaustive end-to-end tracking or LLM integration.
 
 ## 12. Challenges and Solutions
 
@@ -524,7 +533,7 @@ The current implementation has the following limitations:
 - The current entry/exit logic does not support repeated trips by the same tracking ID.
 - Zero exit events in the evaluated sequence should not be interpreted as proof that the system works for every exit scenario.
 - The system does not currently calculate vehicle speed or perform complete multi-camera tracking.
-- The nine automated tests cover traffic logic and database operations, not every end-to-end component.
+- The 17 automated tests cover traffic logic and database operations, not every end-to-end component.
 
 ## 14. Future Enhancements
 
@@ -541,6 +550,7 @@ Possible improvements include:
 - Adding more comprehensive integration tests for detection, tracking, and chatbot tools.
 - Supporting multiple cameras and concurrent video sessions.
 - Adding downloadable analytics reports and historical comparisons.
+- The existing integration-testing item can remain, since comprehensive end-to-end tests are still not present.
 
 ## 15. Conclusion
 

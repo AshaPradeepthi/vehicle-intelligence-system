@@ -401,19 +401,19 @@ This is a preliminary car-class evaluation, not an official UA-DETRAC benchmark 
 
 Pytest was used to validate core functionality.
 
-**Current test result: 9 passed.**
+**Current test result: 17 passed.**
+
 
 The tests cover:
-
-- Virtual line crossing.
-- Duplicate-count prevention.
-- Opposite-direction crossing.
-- Independent vehicle counting.
-- Parking detection.
-- Moving vehicle rejection.
-- Entry detection.
-- Exit detection.
+- Vehicle line crossing and duplicate-count prevention.
+- Opposite-direction crossing and independent vehicle counting.
+- Parking classification and moving-vehicle rejection.
+- Entry and exit detection.
 - Database operations.
+- Tracking ID extraction across consecutive mocked frames.
+- Chatbot database-tool dispatch for summary, event counts, category counts,
+  total detections, current parking and vehicles inside.
+- Handling of unsupported tool names.
 
 Run tests using:
 
