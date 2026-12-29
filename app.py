@@ -1,5 +1,6 @@
 import json
 import sqlite3
+import zipfile
 from pathlib import Path
 from contextlib import closing
 
@@ -31,24 +32,55 @@ st.caption(
 # --------------------------------------------------
 
 BASE_DIR = Path(__file__).resolve().parent
-DB_PATH = BASE_DIR / "data" / "traffic_analytics_final.db"
 
+DATA_DIR = BASE_DIR / "data"
+DB_PATH = DATA_DIR / "traffic_analytics_final.db"
+DB_ARCHIVE_PATH = DATA_DIR / "traffic_analytics_deploy.zip"
+
+# Ensure the data directory exists.
+DATA_DIR.mkdir(parents=True, exist_ok=True)
+
+# Restore the deployment database if it is missing or incomplete.
+if DB_ARCHIVE_PATH.exists():
+
+    with zipfile.ZipFile(DB_ARCHIVE_PATH, "r") as archive:
+
+        db_info = archive.getinfo("traffic_analytics_final.db")
+
+        if (
+            not DB_PATH.exists()
+            or DB_PATH.stat().st_size != db_info.file_size
+        ):
+            print("Restoring database from deployment archive...")
+            archive.extract(db_info, path=DATA_DIR)
+            print("Database restored successfully.")
+
+elif not DB_PATH.exists():
+
+    raise FileNotFoundError(
+        "Database not found. Expected traffic_analytics_final.db "
+        "or traffic_analytics_deploy.zip inside the data directory."
+    )
+
+# Initialize the database connection.
 db = DatabaseManager(db_path=str(DB_PATH))
 
+# --------------------------------------------------
+# 3. DATABASE QUERY HELPER
+# --------------------------------------------------
 
-def fetch_data(query, parameters=()):
-    """Execute a read-only database query and return a DataFrame."""
+def fetch_data(query, params=None):
+    """Execute a SQL query and return results as a DataFrame."""
 
-    with closing(db.get_connection()) as connection:
+    with closing(sqlite3.connect(DB_PATH)) as connection:
         return pd.read_sql_query(
             query,
             connection,
-            params=parameters
+            params=params
         )
 
-
 # --------------------------------------------------
-# 3. GET COMPLETED VIDEO SESSIONS
+# 4. GET COMPLETED VIDEO SESSIONS
 # --------------------------------------------------
 
 sessions = fetch_data("""
@@ -72,7 +104,7 @@ if sessions.empty:
 
 
 # --------------------------------------------------
-# 4. SESSION SELECTION
+# 5. SESSION SELECTION
 # --------------------------------------------------
 
 session_options = {
@@ -99,7 +131,7 @@ st.sidebar.write(f"**Status:** {selected_session['status']}")
 
 
 # --------------------------------------------------
-# 5. LOAD ANALYTICS SUMMARY
+# 6. LOAD ANALYTICS SUMMARY
 # --------------------------------------------------
 
 summary_data = fetch_data("""
@@ -118,7 +150,7 @@ summary = json.loads(summary_data.iloc[0]["summary_json"])
 
 
 # --------------------------------------------------
-# 6. LOAD DATABASE COUNTS
+# 7. LOAD DATABASE COUNTS
 # --------------------------------------------------
 
 detection_data = fetch_data("""
@@ -146,7 +178,7 @@ event_data = fetch_data("""
 
 
 # --------------------------------------------------
-# 7. TRAFFIC OVERVIEW
+# 8. TRAFFIC OVERVIEW
 # --------------------------------------------------
 
 st.header("Traffic Overview")
@@ -181,7 +213,7 @@ st.caption(
 
 
 # --------------------------------------------------
-# 8. VEHICLE ANALYTICS
+# 9. VEHICLE ANALYTICS
 # --------------------------------------------------
 
 st.divider()
@@ -225,7 +257,7 @@ else:
 
 
 # --------------------------------------------------
-# 9. PARKING ANALYTICS
+# 10. PARKING ANALYTICS
 # --------------------------------------------------
 
 st.divider()
@@ -245,7 +277,7 @@ parked_col2.metric(
 
 
 # --------------------------------------------------
-# 10. ENTRY AND EXIT ANALYTICS
+# 11. ENTRY AND EXIT ANALYTICS
 # --------------------------------------------------
 
 st.divider()
@@ -270,7 +302,7 @@ entry_col3.metric(
 
 
 # --------------------------------------------------
-# 11. TRAFFIC EVENT HISTORY
+# 12. TRAFFIC EVENT HISTORY
 # --------------------------------------------------
 
 st.divider()
@@ -312,7 +344,7 @@ else:
 
 
 # --------------------------------------------------
-# 12. AI TRAFFIC CHATBOT
+# 13. AI TRAFFIC CHATBOT
 # --------------------------------------------------
 
 st.divider()
