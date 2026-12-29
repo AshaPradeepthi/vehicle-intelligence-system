@@ -108,7 +108,29 @@ The primary objectives are:
 
 ---
 
-## 3. Technologies Used
+## 3. Application Screenshots
+
+### 1. Traffic Analytics Dashboard
+
+![Traffic Analytics Dashboard](docs/screenshots/dashboard.png)
+
+### 2. Vehicle Analytics
+
+![Vehicle Analytics](docs/screenshots/vehicle_analytics.png)
+
+### 3. Traffic Events
+
+![Traffic Events](docs/screenshots/traffic_events.png)
+
+### 4. Session Analytics
+
+![Session Analytics](docs/screenshots/session_analytics.png)
+
+### 5. AI Traffic Analytics Chatbot
+
+![AI Traffic Analytics Chatbot](docs/screenshots/chatbot.png)
+
+## 4. Technologies Used
 
 | Technology | Purpose |
 |---|---|
@@ -129,7 +151,7 @@ The primary objectives are:
 
 ---
 
-## 4. Dataset
+## 5. Dataset
 
 **Dataset:** UA-DETRAC
 
@@ -156,7 +178,7 @@ The complete dataset is not included in this repository. Refer to `data/README.m
 
 ---
 
-## 5. Project Structure
+## 6. Project Structure
 
 ```text
 vehicle-intelligence-system/
@@ -230,7 +252,7 @@ vehicle-intelligence-system/
 
 ---
 
-## 6. Installation and Setup
+## 7. Installation and Setup
 
 ### Prerequisites
 
@@ -288,7 +310,7 @@ Check `data/README.md` for the expected directory structure.
 
 ---
 
-## 7. Running the Application
+## 8. Running the Application
 
 Run commands from the project root.
 
@@ -388,7 +410,7 @@ uv run pytest -v
 
 ---
 
-## 8. Database Design
+## 9. Database Design
 
 The system uses SQLite for persistent traffic analytics.
 
@@ -442,7 +464,7 @@ The chatbot accesses this database through predefined query functions. Database 
 
 ---
 
-## 9. AI-Powered Conversational Analytics
+## 10. AI-Powered Conversational Analytics
 
 The system integrates OpenAI GPT-4o-mini using function calling.
 
@@ -480,9 +502,9 @@ The chatbot does not reprocess the original video. It retrieves information from
 
 ---
 
-## 10. Experimental Results
+## 11. Experimental Results
 
-### 10.1 Full Dataset Batch Processing
+### 11.1 Full Dataset Batch Processing
 
 The batch analytics pipeline was executed successfully across all 100 available UA-DETRAC sequences.
 
@@ -499,7 +521,7 @@ All 100 sequences were recorded with completed status in the SQLite database.
 
 These results demonstrate successful dataset processing and database integration. They do not represent detection or tracking accuracy.
 
-### 10.2 Individual Sequence Analytics
+### 11.2 Individual Sequence Analytics
 
 A detailed processing run was performed on sequence `MVI_20011`.
 
@@ -522,7 +544,7 @@ These results describe one configured demonstration sequence and are not general
 
 Frame-level detection records represent vehicle observations across video frames, not unique vehicles.
 
-### 10.3 Detection Evaluation
+### 11.3 Detection Evaluation
 
 A preliminary evaluation was performed on sequence `MVI_20011`, sampling every tenth frame.
 
@@ -541,7 +563,7 @@ The evaluation used a custom one-to-one IoU matching procedure with an IoU thres
 
 This is a preliminary car-class evaluation, not an official UA-DETRAC benchmark result. The detector uses pretrained COCO weights and has not been fine-tuned on the dataset.
 
-### 10.4 Automated Testing
+### 11.4 Automated Testing
 
 Pytest was used to validate core functionality.
 
@@ -568,7 +590,7 @@ The tracking test uses mocked frame results and does not establish benchmark-lev
 
 ---
 
-## 11. Streamlit Cloud Deployment
+## 12. Streamlit Cloud Deployment
 
 The interactive dashboard is deployed using Streamlit Community Cloud and connected to the project's GitHub repository.
 
@@ -643,7 +665,7 @@ The deployed application was tested successfully for:
 
 ---
 
-## 12. Limitations and Future Improvements
+## 13. Limitations and Future Improvements
 
 ### Current Limitations
 
@@ -674,7 +696,7 @@ The deployed application was tested successfully for:
 
 ---
 
-## 13. Project Conclusion
+## 14. Project Conclusion
 
 The AI-Powered Vehicle Detection, Tracking and Conversational Traffic Analytics System demonstrates an integrated approach to intelligent traffic monitoring.
 
@@ -695,7 +717,7 @@ The modular architecture supports further improvements in detection accuracy, tr
 
 ---
 
-## 14. Author and Repository
+## 15. Author and Repository
 
 **Project:** AI-Powered Vehicle Detection, Tracking and Conversational Traffic Analytics System
 
